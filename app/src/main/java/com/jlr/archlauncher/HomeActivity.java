@@ -224,12 +224,16 @@ public class HomeActivity extends Activity
 
         String uri = prefs.bgImageUri();
         if (idx < 0 && uri != null) {
-            bgGradient.setBackground(new ColorDrawable(0xFF04070C));
+            // bg_gradient, bg_image'in ÜSTÜNDE duruyor; burada opak bir renk verirsek
+            // duvar kağıdını tamamen örter. Taban rengi root'a, gradyan katmanı şeffaf.
+            root.setBackground(new ColorDrawable(0xFF04070C));
+            bgGradient.setBackground(null);
             loadWallpaper(Uri.parse(uri));
             logo.setLogoColor(0xFF1793D1);
         } else {
             bgImage.setVisibility(View.GONE);
             bgImage.setImageDrawable(null);
+            root.setBackground(null);
             bgGradient.setBackground(Backgrounds.drawableFor(idx));
         }
         bgScrim.setBackgroundColor(Color.argb(prefs.dim() * 255 / 100, 0, 0, 0));
