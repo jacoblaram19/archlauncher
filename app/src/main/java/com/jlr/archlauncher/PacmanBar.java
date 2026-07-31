@@ -43,10 +43,13 @@ public class PacmanBar extends View {
             boolean wasCharging = charging;
             charging = status == BatteryManager.BATTERY_STATUS_CHARGING
                     || status == BatteryManager.BATTERY_STATUS_FULL;
-            if (charging && !wasCharging) post(chomper);
+            // Animasyon yalnızca şarjdayken ve tek zincir hâlinde dönsün.
+            removeCallbacks(chomper);
+            if (charging) post(chomper);
             invalidate();
         }
     };
+    private boolean registered;
 
     public PacmanBar(Context c) { this(c, null); }
     public PacmanBar(Context c, AttributeSet a) {
@@ -56,13 +59,37 @@ public class PacmanBar extends View {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        getContext().registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (getWindowVisibility() == VISIBLE) startWatching();
     }
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        stopWatching();
+    }
+
+    /**
+     * Pil yayınını ve pacman animasyonunu pencere görünürlüğüne bağlar. Daha önce
+     * yalnızca attach/detach'e bağlıydı; launcher arka plandayken activity yok
+     * edilmediği için ACTION_BATTERY_CHANGED dinlenmeye, hatta şarjdayken animasyon
+     * görünmeyen ekranda 220 ms'de bir dönmeye devam ediyordu.
+     */
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) startWatching(); else stopWatching();
+    }
+
+    private void startWatching() {
+        if (registered) return;
+        // Yayın sticky: kayıt olur olmaz güncel seviye geliyor, bayat veri kalmıyor.
+        getContext().registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        registered = true;
+    }
+
+    private void stopWatching() {
         removeCallbacks(chomper);
+        if (!registered) return;
         try { getContext().unregisterReceiver(battery); } catch (Exception ignored) { }
+        registered = false;
     }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {

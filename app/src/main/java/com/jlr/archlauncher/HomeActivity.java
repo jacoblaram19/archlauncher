@@ -4,8 +4,10 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -22,7 +24,10 @@ import android.os.SystemClock;
 import android.provider.AlarmClock;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -66,7 +71,7 @@ public class HomeActivity extends Activity
 
     private View root, bgGradient, bgScrim, topPanel, headerRow;
     private ImageView bgImage;
-    private TextView clock, date, topPrompt, prompt, headerCmd, emptyNote, mediaText;
+    private TextView clock, date, topPrompt, prompt, headerCmd, emptyNote, mediaText, sysline;
     private EditText search;
     private RecyclerView grid;
     private LinearLayout dock;
@@ -74,12 +79,22 @@ public class HomeActivity extends Activity
     private ImageButton kbButton, mediaPlay;
     private BootOverlay boot;
     private ArchLogoView logo;
+    private BroadcastReceiver pkgReceiver;
+    private final java.util.concurrent.ExecutorService statsIo =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private Mode mode = Mode.FAVORITES;
     private char currentLetter = AlphabetBar.HOME;
     private int rowHeight = 0;
 
     private final SimpleDateFormat fmtDate = new SimpleDateFormat("EEE d MMM yyyy", TR);
+    private final SimpleDateFormat fmtClockSec = new SimpleDateFormat("HH:mm:ss", TR);
+    private final SimpleDateFormat fmtClockMin = new SimpleDateFormat("HH:mm", TR);
+
+    /** fastfetch satırının tazelenme aralığı. */
+    private static final long STATS_MS = 3000L;
+    private String lastClock = "", lastDate = "";
+    private long lastStatsAt = 0L;
 
     // ---- yaşam döngüsü ----------------------------------------------------
 
@@ -110,7 +125,28 @@ public class HomeActivity extends Activity
 
         grid.post(this::computeRowHeight);
         repo.load(this);
+        registerPackageReceiver();
         maybeShowBoot();
+    }
+
+    /**
+     * Uygulama kurulduğunda/kaldırıldığında listeyi yeniden yükler. Bu olmadan kaldırılan
+     * uygulamanın simgesi launcher yeniden başlayana kadar ekranda kalıyordu.
+     */
+    private void registerPackageReceiver() {
+        pkgReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                repo.load(HomeActivity.this);
+            }
+        };
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addDataScheme("package");
+        // Korumalı sistem yayınları; RECEIVER_* bayrağı gerekmiyor.
+        registerReceiver(pkgReceiver, f);
     }
 
     private void bindViews() {
@@ -122,6 +158,7 @@ public class HomeActivity extends Activity
         headerRow = findViewById(R.id.header_row);
         clock = findViewById(R.id.clock);
         date = findViewById(R.id.date);
+        sysline = findViewById(R.id.sysline);
         topPrompt = findViewById(R.id.top_prompt);
         prompt = findViewById(R.id.prompt);
         headerCmd = findViewById(R.id.header_cmd);
@@ -167,6 +204,11 @@ public class HomeActivity extends Activity
 
     @Override protected void onDestroy() {
         BadgeService.setListener(null);
+        if (pkgReceiver != null) {
+            try { unregisterReceiver(pkgReceiver); } catch (Exception ignored) { }
+            pkgReceiver = null;
+        }
+        statsIo.shutdownNow();
         super.onDestroy();
     }
 
@@ -199,13 +241,57 @@ public class HomeActivity extends Activity
 
     // ---- saat -------------------------------------------------------------
 
+    private void requestStats() {
+        statsIo.execute(() -> {
+            final SysStats.Snapshot s = SysStats.read(HomeActivity.this);
+            ui.post(() -> applyStats(s));
+        });
+    }
+
+    private void applyStats(SysStats.Snapshot s) {
+        int accent = prefs.bgIndex() < 0
+                ? 0xFF1793D1
+                : Backgrounds.themeAt(prefs.bgIndex()).accent;
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        span(sb, "mem ", accent);
+        span(sb, SysStats.formatGb(s.memUsedKb) + "/" + SysStats.formatGb(s.memTotalKb), 0xFFC9D1D9);
+        if (s.cpuMhz > 0) {
+            span(sb, "  cpu ", accent);
+            span(sb, String.format(Locale.US, "%.2fGHz", s.cpuMhz / 1000f), 0xFFC9D1D9);
+            span(sb, "×" + s.cores, 0xFF7A8899);
+        }
+        if (s.tempC != Integer.MIN_VALUE) {
+            span(sb, "  ", accent);
+            span(sb, s.tempC + "°C", s.tempC >= 60 ? 0xFFE3B341 : 0xFFC9D1D9);
+        }
+        sysline.setText(sb);
+    }
+
+    private void span(SpannableStringBuilder sb, String text, int color) {
+        int at = sb.length();
+        sb.append(text);
+        sb.setSpan(new ForegroundColorSpan(color), at, sb.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    /**
+     * Saat, tarih ve fastfetch satırı tek zamanlayıcıda. Ayrı bir istatistik
+     * zamanlayıcısı tutmak ekran açıkken gereksiz ikinci bir uyanma demekti.
+     * Yalnızca onResume ↔ onPause arasında çalışır.
+     */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            Date now = new Date();
-            String pattern = prefs.seconds() ? "HH:mm:ss" : "HH:mm";
-            clock.setText(new SimpleDateFormat(pattern, TR).format(now));
-            date.setText(fmtDate.format(now).toLowerCase(TR));
-            long delay = prefs.seconds() ? (1000 - System.currentTimeMillis() % 1000) : 20000;
+            long ms = System.currentTimeMillis();
+            Date now = new Date(ms);
+
+            String c = (prefs.seconds() ? fmtClockSec : fmtClockMin).format(now);
+            if (!c.equals(lastClock)) { lastClock = c; clock.setText(c); }
+            String d = fmtDate.format(now).toLowerCase(TR);
+            if (!d.equals(lastDate)) { lastDate = d; date.setText(d); }
+
+            if (ms - lastStatsAt >= STATS_MS) { lastStatsAt = ms; requestStats(); }
+
+            long delay = prefs.seconds() ? (1000 - ms % 1000) : STATS_MS;
             ui.postDelayed(this, delay);
         }
     };
@@ -275,7 +361,8 @@ public class HomeActivity extends Activity
     @Override public void onAppsLoaded() {
         seedDefaultsIfNeeded();
         buildDock();
-        showFavorites(false);
+        // Paket değişikliğinden sonra kullanıcıyı bulunduğu görünümde tut.
+        refreshCurrentView();
         alphabet.invalidate();
     }
 

@@ -91,6 +91,17 @@
                     android:layout_height="15dp"
                     android:layout_marginTop="6dp" />
 
+                <!-- fastfetch tarzı sistem satırı: mem / cpu / sıcaklık -->
+                <TextView
+                    android:id="@+id/sysline"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:fontFamily="@font/mono"
+                    android:textSize="10sp"
+                    android:includeFontPadding="false"
+                    android:singleLine="true" />
+
                 <!-- izin yoksa medya/rozet uyarısı -->
                 <TextView
                     android:id="@+id/perm_hint"
