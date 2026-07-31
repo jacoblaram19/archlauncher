@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <!-- neofetch -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingBottom="14dp">
+
+            <TextView
+                android:id="@+id/ascii"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/mono"
+                android:textSize="9sp"
+                android:lineSpacingMultiplier="0.95"
+                android:textColor="@color/arch"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/fetch"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:fontFamily="@font/mono"
+                android:textSize="10sp"
+                android:lineSpacingMultiplier="1.15"
+                android:textColor="@color/fg"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="#22FFFFFF" />
+
+        <TextView style="@style/SectionHeader" android:text="@string/set_background" />
+
+        <LinearLayout
+            android:id="@+id/swatches"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/pick_image"
+            style="@style/Row"
+            android:text="@string/set_image" />
+
+        <TextView style="@style/SectionHeader" android:text="@string/set_blur" />
+        <SeekBar android:id="@+id/blur" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:max="50" />
+
+        <TextView style="@style/SectionHeader" android:text="@string/set_dim" />
+        <SeekBar android:id="@+id/dim" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:max="100" />
+
+        <TextView style="@style/SectionHeader" android:text="görünüm" />
+
+        <CheckBox android:id="@+id/cb_labels" style="@style/Check"
+            android:text="@string/set_labels" />
+        <CheckBox android:id="@+id/cb_haptics" style="@style/Check"
+            android:text="@string/set_haptics" />
+        <CheckBox android:id="@+id/cb_seconds" style="@style/Check"
+            android:text="@string/set_seconds" />
+
+        <TextView style="@style/SectionHeader" android:text="izinler" />
+
+        <TextView android:id="@+id/row_notif" style="@style/Row"
+            android:text="@string/set_notif" />
+        <TextView android:id="@+id/row_notif_state" style="@style/RowSub" />
+
+        <TextView android:id="@+id/row_shade" style="@style/Row"
+            android:text="@string/set_shade" />
+        <TextView android:id="@+id/row_shade_state" style="@style/RowSub" />
+
+        <TextView android:id="@+id/row_default" style="@style/Row"
+            android:text="@string/set_default_home" />
+
+        <View android:layout_width="match_parent" android:layout_height="24dp" />
+    </LinearLayout>
+</ScrollView>

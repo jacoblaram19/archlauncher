@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Arch</string>
+    <string name="settings_title">~/etc/launcher.conf</string>
+    <string name="hostname">archphone</string>
+    <string name="username">jlr</string>
+
+    <string name="fav_path">~/fav</string>
+    <string name="search_hint">uygulama ara…</string>
+    <string name="no_match">0 sonuç</string>
+
+    <string name="menu_add_fav">Favorilere ekle</string>
+    <string name="menu_replace">Değiştir</string>
+    <string name="menu_remove_fav">Favoriden kaldır</string>
+    <string name="menu_app_info">Uygulama bilgisi</string>
+    <string name="menu_uninstall">Kaldır</string>
+    <string name="menu_settings">Launcher ayarları</string>
+
+    <string name="pick_app">Uygulama seç</string>
+    <string name="cancel">İptal</string>
+
+    <string name="set_background">Arka plan</string>
+    <string name="set_image">Kendi resmim…</string>
+    <string name="set_blur">Bulanıklık</string>
+    <string name="set_dim">Karartma</string>
+    <string name="set_notif">Bildirim erişimi</string>
+    <string name="set_notif_desc">Rozetler ve medya kontrolü için gerekli</string>
+    <string name="set_labels">Simge adlarını göster</string>
+    <string name="set_haptics">Alfabede titreşim</string>
+    <string name="set_seconds">Saatte saniye göster</string>
+    <string name="set_default_home">Varsayılan launcher yap</string>
+    <string name="set_shade">Bildirim panelini açma</string>
+    <string name="set_shade_desc">Ekranı aşağı çekince paneli açmak için erişilebilirlik izni</string>
+
+    <string name="shade_service_label">Arch — bildirim paneli</string>
+    <string name="shade_service_desc">Ana ekranda aşağı kaydırınca bildirim panelini açar. Başka hiçbir şey yapmaz, ekran içeriğini okumaz.</string>
+</resources>
