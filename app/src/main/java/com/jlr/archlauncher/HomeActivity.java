@@ -95,6 +95,8 @@ public class HomeActivity extends Activity
     private static final long STATS_MS = 3000L;
     private String lastClock = "", lastDate = "";
     private long lastStatsAt = 0L;
+    /** Kesintisiz harf listesi adaptöre yüklü mü. */
+    private boolean letterListLoaded = false;
 
     // ---- yaşam döngüsü ----------------------------------------------------
 
@@ -110,7 +112,13 @@ public class HomeActivity extends Activity
         applyBackground();
 
         adapter = new AppAdapter(repo, prefs, this);
-        grid.setLayoutManager(new GridLayoutManager(this, 3));
+        GridLayoutManager glm = new GridLayoutManager(this, 3);
+        glm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int pos) {
+                return adapter.isHeader(pos) ? 3 : 1;   // ayraç tam satır
+            }
+        });
+        grid.setLayoutManager(glm);
         grid.setAdapter(adapter);
         grid.setItemAnimator(null);
         grid.setHasFixedSize(false);
@@ -123,6 +131,7 @@ public class HomeActivity extends Activity
         wireMediaButtons();
         wireGestures();
 
+        wireLetterScroll();
         grid.post(this::computeRowHeight);
         repo.load(this);
         registerPackageReceiver();
@@ -360,6 +369,7 @@ public class HomeActivity extends Activity
 
     @Override public void onAppsLoaded() {
         seedDefaultsIfNeeded();
+        letterListLoaded = false;
         buildDock();
         // Paket değişikliğinden sonra kullanıcıyı bulunduğu görünümde tut.
         refreshCurrentView();
@@ -420,6 +430,7 @@ public class HomeActivity extends Activity
 
     private void showFavorites(boolean animate) {
         mode = Mode.FAVORITES;
+        letterListLoaded = false;
         currentLetter = AlphabetBar.HOME;
         alphabet.setSelectedLetter(AlphabetBar.HOME);
         headerCmd.setText("ls " + getString(R.string.fav_path));
@@ -434,19 +445,54 @@ public class HomeActivity extends Activity
         if (animate) grid.post(() -> Anim.stagger(grid));
     }
 
+    /**
+     * Harf görünümü tek harfi izole etmez: tüm uygulamalar harf sırasında tek listedir
+     * ve seçilen harfin başına kaydırılır. Böylece H'den yukarı kaydırınca G, aşağı
+     * kaydırınca I görünür. Şeritte sürüklerken liste yeniden gönderilmez, sadece kayar.
+     */
     private void showLetter(char c, boolean animate) {
         if (c == AlphabetBar.HOME) { showFavorites(animate); return; }
+        boolean entering = (mode != Mode.LETTER) || !letterListLoaded;
         mode = Mode.LETTER;
         currentLetter = c;
         headerCmd.setText("ls ~/apps/" + c);
 
-        List<AppEntry> list = new ArrayList<>(repo.forLetter(c));
         applyPadding(false);
-        adapter.submit(list, false);
-        grid.scrollToPosition(0);
-        emptyNote.setText(list.isEmpty() ? "  " + getString(R.string.no_match) : "");
-        emptyNote.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-        if (animate) grid.post(() -> Anim.stagger(grid));
+        if (entering) {
+            adapter.submitRows(new ArrayList<>(repo.letterRows()));
+            letterListLoaded = true;
+        }
+
+        boolean empty = repo.letterRows().isEmpty();
+        emptyNote.setText(empty ? "  " + getString(R.string.no_match) : "");
+        emptyNote.setVisibility(empty ? View.VISIBLE : View.GONE);
+
+        RecyclerView.LayoutManager lm = grid.getLayoutManager();
+        if (lm instanceof GridLayoutManager) {
+            ((GridLayoutManager) lm).scrollToPositionWithOffset(repo.rowStart(c), 0);
+        }
+        if (animate && entering) grid.post(() -> Anim.stagger(grid));
+    }
+
+    /** Kaydırdıkça başlık ve şeritteki seçili harf, en üstteki uygulamayı takip eder. */
+    private void wireLetterScroll() {
+        grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(RecyclerView rv, int dx, int dy) {
+                if (mode != Mode.LETTER) return;
+                RecyclerView.LayoutManager lm = rv.getLayoutManager();
+                if (!(lm instanceof GridLayoutManager)) return;
+                GridLayoutManager g = (GridLayoutManager) lm;
+                // Kısmen görünen satır değil, tam görünen ilk satır başlığı belirlesin;
+                // yoksa başlık ekranda görünenden bir harf geride kalıyor.
+                int pos = g.findFirstCompletelyVisibleItemPosition();
+                if (pos == RecyclerView.NO_POSITION) pos = g.findFirstVisibleItemPosition();
+                char c = adapter.bucketAt(pos);
+                if (c == 0 || c == currentLetter) return;
+                currentLetter = c;
+                headerCmd.setText("ls ~/apps/" + c);
+                alphabet.setSelectedLetter(c);
+            }
+        });
     }
 
     private void applyPadding(boolean favorites) {
@@ -500,6 +546,7 @@ public class HomeActivity extends Activity
     private void toggleSearch() {
         if (mode == Mode.SEARCH) { closeSearch(); showFavorites(true); return; }
         mode = Mode.SEARCH;
+        letterListLoaded = false;
         headerCmd.setVisibility(View.GONE);
         search.setVisibility(View.VISIBLE);
         search.setText("");
@@ -525,6 +572,7 @@ public class HomeActivity extends Activity
     /** Önce baştan eşleşenler, sonra içinde geçenler. */
     private void runSearch(String raw) {
         mode = Mode.SEARCH;
+        letterListLoaded = false;
         String q = Text.foldToAscii(raw).toLowerCase(Locale.ROOT).trim();
         if (q.isEmpty()) {
             adapter.submit(new ArrayList<>(), false);
