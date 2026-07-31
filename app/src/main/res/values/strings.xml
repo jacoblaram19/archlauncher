@@ -34,4 +34,5 @@
 
     <string name="shade_service_label">Arch — bildirim paneli</string>
     <string name="shade_service_desc">Ana ekranda aşağı kaydırınca bildirim panelini açar. Başka hiçbir şey yapmaz, ekran içeriğini okumaz.</string>
+    <string name="ram_button">[ram]</string>
 </resources>
