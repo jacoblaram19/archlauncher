@@ -718,8 +718,16 @@ public class HomeActivity extends Activity
     }
 
     private void uninstall(AppEntry e) {
-        startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + e.pkg))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            startActivity(new Intent(Intent.ACTION_UNINSTALL_PACKAGE,
+                    Uri.parse("package:" + e.pkg))
+                    .putExtra(Intent.EXTRA_RETURN_RESULT, false)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException ex) {
+            // Sistem uygulamaları kaldırılamaz, sadece devre dışı bırakılabilir.
+            toast("kaldırılamıyor: " + e.pkg);
+            appInfo(e);
+        }
     }
 
     private void openSettings() {

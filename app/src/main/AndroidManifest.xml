@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <!-- API 26'dan beri ACTION_DELETE / ACTION_UNINSTALL_PACKAGE bu izni istiyor;
+         yoksa kaldırma diyaloğu hiç açılmadan sessizce iptal ediliyor. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- Launcher olduğumuz için tüm launcher aktivitelerini görebilmemiz gerekiyor.
          QUERY_ALL_PACKAGES yerine dar kapsamlı queries bloğu yeterli. -->
