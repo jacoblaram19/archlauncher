@@ -2,6 +2,7 @@ package com.jlr.archlauncher;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
@@ -97,6 +98,11 @@ public class HomeActivity extends Activity
     private long lastStatsAt = 0L;
     /** Kesintisiz harf listesi adaptöre yüklü mü. */
     private boolean letterListLoaded = false;
+
+    /** Açılış animasyonunun süresi ve uygulamanın ateşlendiği an. */
+    private static final long ZOOM_MS = 240L;
+    private static final long ZOOM_LAUNCH_AT = 120L;
+    private View launchOverlay;
 
     // ---- yaşam döngüsü ----------------------------------------------------
 
@@ -198,6 +204,7 @@ public class HomeActivity extends Activity
 
     @Override protected void onResume() {
         super.onResume();
+        clearZoom();
         startClock();
         media.start();
         applyBackground();
@@ -534,7 +541,11 @@ public class HomeActivity extends Activity
         search.setOnEditorActionListener((v, actionId, e) -> {
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
                 AppEntry first = adapter.itemAt(0);
-                if (first != null) { launch(first); closeSearch(); }
+                if (first != null) {
+                    RecyclerView.LayoutManager lm = grid.getLayoutManager();
+                    launch(first, lm == null ? null : lm.findViewByPosition(0));
+                    closeSearch();
+                }
                 return true;
             }
             return false;
@@ -631,7 +642,7 @@ public class HomeActivity extends Activity
             v.setOnClickListener(x -> {
                 Anim.tap(x);
                 if (e == null) pickApp(app -> setDockSlot(slot, app));
-                else launch(e);
+                else launch(e, x);
             });
             v.setOnLongClickListener(x -> { dockMenu(slot, e); return true; });
             dock.addView(v);
@@ -674,7 +685,7 @@ public class HomeActivity extends Activity
                 }
             });
         } else {
-            launch(e);
+            launch(e, v);
             if (mode == Mode.SEARCH) closeSearch();
         }
     }
@@ -833,18 +844,128 @@ public class HomeActivity extends Activity
 
     // ---- uygulama başlatma ------------------------------------------------
 
-    private void launch(AppEntry e) {
+    private void launch(AppEntry e) { launch(e, null); }
+
+    /**
+     * Uygulamayı, dokunulan simgenin bulunduğu yerden büyüyerek açar.
+     *
+     * Pencere geçişini sistem yürütüyor ({@link ActivityOptions#makeScaleUpAnimation}):
+     * animasyon uygulamanın penceresi hazır olduğunda başlıyor, yani açılışın üzerine
+     * biniyor. Bu yüzden kendimiz bir bekleme koymuyoruz — yavaş açılan bir uygulamada
+     * gecikme uygulamanın kendi açılış süresi kadar oluyor, hızlı açılanda anında.
+     */
+    private void launch(AppEntry e, View source) {
         try {
-            Intent i = new Intent(Intent.ACTION_MAIN)
+            final Intent i = new Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER)
                     .setComponent(e.component())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                             | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            startActivity(i);
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+
+            if (startZoom(iconViewOf(source))) {
+                // ROM pencereyi hemen kaydırıp götürdüğü için animasyonu önce oynatıp
+                // uygulamayı kart ekranı kaplamaya yaklaşırken ateşliyoruz.
+                ui.postDelayed(() -> {
+                    try {
+                        startActivity(i);
+                        overridePendingTransition(0, 0);
+                    } catch (ActivityNotFoundException ex) {
+                        clearZoom();
+                        toast("başlatılamadı: " + e.pkg);
+                    }
+                }, zoomLaunchDelay());
+            } else {
+                startActivity(i);
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+            }
         } catch (ActivityNotFoundException ex) {
+            clearZoom();
             toast("başlatılamadı: " + e.pkg);
         }
+    }
+
+    /**
+     * Kart ekranı kapladıktan hemen sonra ateşle. Geliştirici seçeneklerindeki
+     * "animatör süresi" ölçeği bizim animasyonumuzu da kısaltıyor (bu cihazda 0.5x),
+     * o yüzden gecikmeyi sabit tutmak yerine ölçeğe göre hesaplıyoruz.
+     */
+    private long zoomLaunchDelay() {
+        float scale = Settings.Global.getFloat(getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        if (scale <= 0f) return 0L;          // animasyonlar kapalıysa bekleme
+        return (long) (ZOOM_MS * scale) + 25L;
+    }
+
+    private View iconViewOf(View source) {
+        if (source == null) return null;
+        View icon = source.findViewById(R.id.icon);
+        if (icon == null) icon = source;
+        return (icon.getWidth() > 0 && icon.getHeight() > 0
+                && icon.isAttachedToWindow()) ? icon : null;
+    }
+
+    /**
+     * Dokunulan simgenin bulunduğu yerden büyüyüp ekranı kaplayan kart.
+     *
+     * Bunu kendimiz çiziyoruz çünkü {@code ActivityOptions.makeScaleUpAnimation} ve
+     * {@code makeClipRevealAnimation} bu cihazda yok sayılıyor — ROM uygulama açılışına
+     * kendi "sağdan kaydır" geçişini uyguluyor. Gerçek ikon→uygulama morph'u ise
+     * CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS izni istiyor; o izin signature|privileged,
+     * yani üçüncü parti launcher'lara verilmiyor.
+     *
+     * Uygulama animasyonla aynı anda başlatılıyor, yani araya bekleme koymuyoruz:
+     * kart büyürken uygulama arka planda açılıyor ve hazır olunca ekranı devralıyor.
+     */
+    private boolean startZoom(View icon) {
+        clearZoom();
+        if (icon == null || !(root instanceof ViewGroup)) return false;
+        int sw = root.getWidth(), sh = root.getHeight();
+        if (sw <= 0 || sh <= 0) return false;
+
+        int[] loc = new int[2];
+        icon.getLocationInWindow(loc);
+        int w = icon.getWidth(), h = icon.getHeight();
+
+        FrameLayout card = new FrameLayout(this);
+        card.setBackgroundResource(R.drawable.launch_card);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
+        lp.leftMargin = loc[0];
+        lp.topMargin = loc[1];
+
+        if (icon instanceof ImageView && ((ImageView) icon).getDrawable() != null) {
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(((ImageView) icon).getDrawable());
+            card.addView(iv, new FrameLayout.LayoutParams(w, h));
+            iv.animate().alpha(0f).setStartDelay(ZOOM_MS / 2).setDuration(ZOOM_MS / 2).start();
+        }
+
+        ((ViewGroup) root).addView(card, lp);
+        launchOverlay = card;
+
+        float scale = Math.max(sw / (float) w, sh / (float) h) * 1.12f;
+        card.setPivotX(w / 2f);
+        card.setPivotY(h / 2f);
+        card.animate()
+                .scaleX(scale).scaleY(scale)
+                .translationX(sw / 2f - (loc[0] + w / 2f))
+                .translationY(sh / 2f - (loc[1] + h / 2f))
+                .setDuration(ZOOM_MS)
+                .setInterpolator(new android.view.animation.AccelerateInterpolator(1.3f))
+                .start();
+
+        // Uygulama hiç açılmazsa ekran koyu kalmasın.
+        ui.postDelayed(clearZoom, 1500);
+        return true;
+    }
+
+    private final Runnable clearZoom = this::clearZoom;
+
+    private void clearZoom() {
+        ui.removeCallbacks(clearZoom);
+        if (launchOverlay == null) return;
+        launchOverlay.animate().cancel();
+        if (root instanceof ViewGroup) ((ViewGroup) root).removeView(launchOverlay);
+        launchOverlay = null;
     }
 
     private void appInfo(AppEntry e) {
