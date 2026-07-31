@@ -2,7 +2,6 @@ package com.jlr.archlauncher;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
@@ -72,7 +71,7 @@ public class HomeActivity extends Activity
 
     private View root, bgGradient, bgScrim, topPanel, headerRow;
     private ImageView bgImage;
-    private TextView clock, date, topPrompt, prompt, headerCmd, emptyNote, mediaText, sysline, ramButton;
+    private TextView clock, date, topPrompt, prompt, headerCmd, emptyNote, mediaText, sysline;
     private EditText search;
     private RecyclerView grid;
     private LinearLayout dock;
@@ -169,7 +168,6 @@ public class HomeActivity extends Activity
         clock = findViewById(R.id.clock);
         date = findViewById(R.id.date);
         sysline = findViewById(R.id.sysline);
-        ramButton = findViewById(R.id.ram_button);
         topPrompt = findViewById(R.id.top_prompt);
         prompt = findViewById(R.id.prompt);
         headerCmd = findViewById(R.id.header_cmd);
@@ -251,45 +249,6 @@ public class HomeActivity extends Activity
     }
 
     // ---- saat -------------------------------------------------------------
-
-    /**
-     * Arka plandaki uygulamaları kapatır ve ne kadar RAM boşaldığını söyler.
-     *
-     * DİKKAT: Android 14'ten (API 34) beri {@code killBackgroundProcesses} yalnızca
-     * çağıran uygulamanın KENDİ süreçlerini kapatabiliyor; başka paketler için sistem
-     * çağrıyı sessizce reddedip logcat'e "Invalid packageName" yazıyor. Cihazda ölçüldü:
-     * izin verilmiş olmasına rağmen hedef uygulamanın PID'si değişmiyor. Yani bu tuş
-     * "arka plandaki her şeyi kapat" işini yapamaz — üçüncü parti bir uygulamanın
-     * Android 16'da buna yolu yok. Geriye dürüst bir bellek tazeleme kalıyor.
-     */
-    private void purgeRam() {
-        final ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-        if (am == null) return;
-
-        ramButton.setEnabled(false);
-        ramButton.setText("[…]");
-
-        final long before = SysStats.availKb(this);
-        statsIo.execute(() -> {
-            for (AppEntry e : new ArrayList<>(repo.all())) {
-                try { am.killBackgroundProcesses(e.pkg); }
-                catch (Exception ignored) { }
-            }
-            // Kapatılan süreçlerin belleği hemen geri verilmiyor, biraz bekle.
-            ui.postDelayed(() -> {
-                long freed = SysStats.availKb(this) - before;
-                // Kaç sürecin gerçekten öldüğünü bilemiyoruz (bkz. yukarıdaki not),
-                // o yüzden sayı uydurmuyoruz — sadece ölçülen farkı söylüyoruz.
-                toast(freed > 0
-                        ? "mem · " + SysStats.formatFreed(freed) + " boşaldı"
-                        : "mem · boşalacak bir şey yoktu");
-                ramButton.setEnabled(true);
-                ramButton.setText(R.string.ram_button);
-                lastStatsAt = 0L;      // fastfetch satırı hemen tazelensin
-                requestStats();
-            }, 900);
-        });
-    }
 
     private void requestStats() {
         statsIo.execute(() -> {
@@ -972,7 +931,6 @@ public class HomeActivity extends Activity
         });
         topPanel.setOnLongClickListener(v -> { openSettings(); return true; });
         logo.setOnClickListener(v -> openSettings());
-        ramButton.setOnClickListener(v -> purgeRam());
     }
 
     /** Aşağı çekme => bildirim paneli. Izgara zaten yukarı kayamıyorsa devreye girer. */

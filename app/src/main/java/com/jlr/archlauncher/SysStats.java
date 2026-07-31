@@ -74,25 +74,9 @@ final class SysStats {
         }
     }
 
-    /** Anlık boş RAM (kB) — [ram] tuşunda önce/sonra farkı için. */
-    static long availKb(Context ctx) {
-        ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
-        if (am == null) return 0L;
-        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
-        am.getMemoryInfo(mi);
-        return mi.availMem / 1024;
-    }
-
     static String formatGb(long kb) {
         double gb = kb / 1024.0 / 1024.0;
         return String.format(java.util.Locale.US, "%.1fG", gb);
     }
 
-    /** Küçük farklar için MB, büyükler için GB. */
-    static String formatFreed(long kb) {
-        if (kb < 1024L * 1024L) {
-            return String.format(java.util.Locale.US, "%dM", Math.round(kb / 1024.0));
-        }
-        return formatGb(kb);
-    }
 }
